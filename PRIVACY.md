@@ -1,41 +1,52 @@
-# Privacy Policy — PHP Composer Script Companion
+# Privacy Policy: PHP Composer Script Companion
 
-**Effective date:** 2026-10-06
+**Effective date:** 2026-12-07
 
-PHP Composer Script Companion is a Gap Hunter Labs extension for Visual Studio Code. This
-policy is short because the extension's design makes it short: there
-is nothing to disclose beyond what's below.
+PHP Composer Script Companion is my extension for Visual Studio Code. This policy is short because the extension's
+design makes it short.
 
 ## What this extension collects
 
-**Nothing.** PHP Composer Script Companion does not collect, transmit, or sell any
-data — no source code, no file contents, no usage analytics, no
-telemetry, no crash reports, no personally identifiable information.
+**Nothing.** It does not collect, transmit, or sell any data: no source code, no file contents, no usage analytics,
+no telemetry, no crash reports, no personally identifiable information.
+
+## What it reads
+
+Only files already in your workspace: the `composer.json` you open, and the CI configs, build files and docs next to
+it (and, in a monorepo, the CI and build files at the root of its workspace folder). The README lists them. It never
+reads `vendor/`, `node_modules/` or `.git/`, and nothing above the workspace folder. A `composer.json` opened outside
+any workspace folder is checked only against the files next to it.
 
 ## What it keeps on your machine
 
-To decide when to show its one-time rating prompt, the extension keeps two
-values in VS Code's storage for the extension on your computer: how many
-findings it has shown and whether you have answered the prompt. Neither is
-ever sent anywhere.
+To decide when to show its one-time rating prompt, the extension keeps two values in VS Code's storage for the
+extension on your computer:
+
+- up to 200 one-way fingerprints (16 characters each) of the findings it already counted. A fingerprint is built
+  from the file and the script name, and neither can be read back from it;
+- whether you have answered the prompt.
+
+Neither is ever sent anywhere. Version 0.1.1 kept the file path and line of each finding instead of a fingerprint;
+from 0.2.0 that list is deleted when the extension starts.
+
+To turn the prompt off, set `phpComposerScriptCompanion.reviewPrompt.enabled` to `false`: nothing is counted or
+stored after that. To delete what was stored, run **PHP Composer Script Companion: Reset rating prompt** from the
+Command Palette.
 
 ## Network access
 
-**None.** PHP Composer Script Companion makes zero network calls during normal operation.
-Every check runs entirely in-process, inside your editor, against
-files already open or on disk in your workspace. Nothing you open,
-select, or type is ever sent anywhere.
+**None.** The extension makes no network calls. The only time anything opens in your browser is if you choose
+"Rate on Marketplace" in the prompt.
 
 ## Third parties
 
-None. PHP Composer Script Companion has no third-party SDKs, no analytics libraries, no
-ad networks, no external dependencies that phone home. The only
-runtime dependency is the `vscode` extension API itself.
+None: no third-party SDKs, analytics libraries or ad networks. The extension bundles one library,
+[`jsonc-parser`](https://github.com/microsoft/node-jsonc-parser) (MIT), to read `composer.json`; it runs locally
+and makes no network calls.
 
 ## Changes to this policy
 
-If this ever changes, this file will be updated and the change will be
-noted in the extension's `CHANGELOG.md`.
+If this ever changes, this file will be updated and the change will be noted in `CHANGELOG.md`.
 
 ## Contact
 
