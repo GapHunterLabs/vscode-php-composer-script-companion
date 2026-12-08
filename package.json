@@ -2,7 +2,7 @@
   "name": "php-composer-script-companion",
   "displayName": "PHP Composer Script Companion",
   "description": "Flags composer.json scripts nothing calls: not another script, not CI, build files or docs. Recognizes @name, composer run and scripts-aliases. No data leaves your editor.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "GapHunterLabs",
   "icon": "images/icon.png",
   "license": "Apache-2.0",
@@ -43,6 +43,47 @@
     "configuration": {
       "title": "PHP Composer Script Companion",
       "properties": {
+        "phpComposerScriptCompanion.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Check composer.json scripts and show a hint on the ones nothing calls."
+        },
+        "phpComposerScriptCompanion.severity": {
+          "type": "string",
+          "enum": [
+            "hint",
+            "information",
+            "warning"
+          ],
+          "enumDescriptions": [
+            "Faded name only, no entry in the Problems panel.",
+            "Blue underline and an entry in the Problems panel.",
+            "Yellow underline and a warning in the Problems panel."
+          ],
+          "default": "information",
+          "scope": "resource",
+          "description": "How a possibly unused script is shown."
+        },
+        "phpComposerScriptCompanion.ignoredScripts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Script names that are never flagged (for example, scripts people run by hand). The Quick Fix \"Ignore in this workspace\" adds to this list."
+        },
+        "phpComposerScriptCompanion.additionalFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "maxItems": 20,
+          "scope": "resource",
+          "markdownDescription": "Extra glob patterns, relative to the folder of `composer.json`, for files that may call scripts (for example `ci/**/*.groovy`). Up to 20 patterns and 50 files; `vendor/`, `node_modules/` and `.git/` are never read, and a pattern can't leave the folder (`..`) or be absolute."
+        },
         "phpComposerScriptCompanion.reviewPrompt.enabled": {
           "type": "boolean",
           "default": true,
@@ -56,8 +97,30 @@
         "command": "phpComposerScriptCompanion.resetReviewPrompt",
         "title": "Reset rating prompt",
         "category": "PHP Composer Script Companion"
+      },
+      {
+        "command": "phpComposerScriptCompanion.ignoreScript",
+        "title": "Ignore script in this workspace",
+        "category": "PHP Composer Script Companion"
+      },
+      {
+        "command": "phpComposerScriptCompanion.searchScriptReferences",
+        "title": "Search for calls to a script",
+        "category": "PHP Composer Script Companion"
       }
-    ]
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "phpComposerScriptCompanion.ignoreScript",
+          "when": "false"
+        },
+        {
+          "command": "phpComposerScriptCompanion.searchScriptReferences",
+          "when": "false"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run clean && npm run compile",
