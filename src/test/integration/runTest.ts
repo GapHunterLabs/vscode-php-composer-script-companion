@@ -22,6 +22,9 @@ async function main(): Promise<void> {
       extensionTestsPath: resolve(__dirname, 'suite'),
       launchArgs: [
         workspace,
+        // Opened from the command line, as `code C:\project C:\project\composer.json` does: on Windows the document
+        // then keeps the drive letter's case while file events spell it in lower case.
+        join(workspace, 'composer.json'),
         '--disable-extensions',
         '--disable-workspace-trust',
         '--skip-welcome',
@@ -33,7 +36,8 @@ async function main(): Promise<void> {
       ],
     });
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    // Windows may still hold a VS Code log for a moment after it exits (EBUSY).
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   }
 }
 

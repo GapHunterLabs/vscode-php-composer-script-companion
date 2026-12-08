@@ -14,11 +14,18 @@
   files). Changing a setting refreshes the open `composer.json` files at once.
 - An invalid setting value falls back to its default and shows a warning naming the setting, once per session.
 
+### Fixed
+
+- On Windows, when a project was opened from a terminal (`code C:\project`), changes to the files it reads did
+  not refresh the hints, and `additionalFiles` matched nothing. VS Code keeps the drive letter as typed (`C:`)
+  while file events spell it `c:`, and paths were compared with their case. 0.2.0 has the same comparison.
+
 ### Changed
 
 - `PRIVACY.md` describes what the two writing Quick Fixes change, and that `additionalFiles` widens what is read.
 - The integration tests check the hover, each Quick Fix, every severity value, invalid settings and
-  `additionalFiles` inside VS Code (19 checks).
+  `additionalFiles` inside VS Code (20 checks). The test window now opens `composer.json` from the command line,
+  as a terminal does, and one check changes a file from outside VS Code.
 
 ## 0.2.0 (2026-12-07)
 

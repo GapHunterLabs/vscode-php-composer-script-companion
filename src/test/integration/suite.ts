@@ -4,6 +4,7 @@
  * Plain async checks, run in order; the first failure rejects `run()`.
  */
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import * as vscode from 'vscode';
 import type { TestApi } from '../../extension';
 
@@ -132,6 +133,19 @@ export async function run(): Promise<void> {
         await vscode.workspace.fs.writeFile(makefile, original);
       }
       await settled();
+    }],
+    ['a change made outside VS Code refreshes the hints', async () => {
+      // Written by another program: the event comes from the OS file watcher, which on Windows spells the drive
+      // letter in lower case while the workspace folder and the document keep the case they were opened with.
+      const makefile = vscode.Uri.joinPath(folder.uri, 'Makefile').fsPath;
+      const original = fs.readFileSync(makefile, 'utf8');
+      fs.writeFileSync(makefile, `${original}\nimport:\n\tcomposer legacy-import\n`);
+      try {
+        await waitFor('legacy-import to be cleared by an outside change', () => flaggedNames(composerUri), (n) => JSON.stringify(n) === '["fix"]');
+      } finally {
+        fs.writeFileSync(makefile, original);
+      }
+      await waitFor('legacy-import flagged again after the outside change is undone', () => flaggedNames(composerUri), (n) => JSON.stringify(n) === JSON.stringify(EXPECTED));
     }],
     ['a file under vendor/ is never read', async () => {
       const vendorReadme = vscode.Uri.joinPath(folder.uri, 'vendor', 'acme', 'README.md');

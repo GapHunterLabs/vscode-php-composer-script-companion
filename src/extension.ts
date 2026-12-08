@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ComposerScript, ScriptUsage, invocationNames, parseComposerJson, scanUsage } from './composerScripts';
 import { EntryKind, FileSystemLike, MAX_FILE_BYTES, ProjectFile, locateProjectFiles, readProjectFiles } from './projectFiles';
-import { FileEventKind, WatchedDocument, documentsToRefresh, isIgnoredPath } from './refreshRouting';
+import { FileEventKind, WatchedDocument, documentsToRefresh, isIgnoredPath, pathKey } from './refreshRouting';
 import { RESET_COMMAND, deleteLegacyState, recordHit, resetReviewPrompt } from './reviewPrompt';
 import { findingKey } from './reviewState';
 import { detectFormatting, hoverContent, referenceSearchPattern, removeScript } from './scriptActions';
@@ -106,14 +106,16 @@ function settingsFor(uri: vscode.Uri): Settings {
 /** Files matching `additionalFiles` under the composer.json folder, inside the workspace, capped. */
 async function findAdditionalFiles(composerDir: vscode.Uri, patterns: string[], skip: Set<string>): Promise<ProjectFile[]> {
   const found: ProjectFile[] = [];
-  const prefix = `${composerDir.path}/`;
+  const prefix = pathKey(`${composerDir.path}/`);
+  const seen = new Set([...skip].map(pathKey));
   for (const pattern of patterns) {
     if (found.length >= MAX_ADDITIONAL_FILES) break;
     const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(composerDir, pattern), EXCLUDED_FOLDERS, MAX_ADDITIONAL_FILES);
     for (const uri of uris.sort((a, b) => (a.path < b.path ? -1 : 1))) {
       if (found.length >= MAX_ADDITIONAL_FILES) break;
-      if (skip.has(uri.path) || isIgnoredPath(uri.path) || !uri.path.startsWith(prefix)) continue;
-      skip.add(uri.path);
+      const key = pathKey(uri.path);
+      if (seen.has(key) || isIgnoredPath(uri.path) || !key.startsWith(prefix)) continue;
+      seen.add(key);
       found.push({ path: uri.path, label: uri.path.slice(prefix.length) });
     }
   }
