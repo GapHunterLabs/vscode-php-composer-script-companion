@@ -1,10 +1,12 @@
 .vscode/**
 .vscode-test/**
 src/**
+demo/**
 .gitignore
 tsconfig.json
 **/*.map
+**/*.ts
 **/.eslintrc.json
-node_modules/**
 out/test/**
 .github/**
+*.vsix

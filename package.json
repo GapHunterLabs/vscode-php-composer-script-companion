@@ -1,8 +1,8 @@
 {
   "name": "php-composer-script-companion",
   "displayName": "PHP Composer Script Companion",
-  "description": "Flags an orphan composer.json script -- never called from itself, CI configs, or README.md. No data leaves your editor.",
-  "version": "0.1.1",
+  "description": "Flags composer.json scripts nothing calls: not another script, not CI, build files or docs. Recognizes @name, composer run and scripts-aliases. No data leaves your editor.",
+  "version": "0.2.0",
   "publisher": "GapHunterLabs",
   "icon": "images/icon.png",
   "license": "Apache-2.0",
@@ -14,8 +14,14 @@
     "Linters"
   ],
   "keywords": [
-    "php",    "composer",    "unused-code"
+    "php",
+    "composer",
+    "composer.json",
+    "composer scripts",
+    "unused-code",
+    "ci"
   ],
+  "homepage": "https://github.com/GapHunterLabs/vscode-php-composer-script-companion#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/GapHunterLabs/vscode-php-composer-script-companion.git"
@@ -24,19 +30,52 @@
     "url": "https://github.com/GapHunterLabs/vscode-php-composer-script-companion/issues"
   },
   "activationEvents": [
-    "onStartupFinished"
+    "workspaceContains:**/composer.json",
+    "onLanguage:json"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "main": "./out/extension.js",
-  "contributes": {},
+  "contributes": {
+    "configuration": {
+      "title": "PHP Composer Script Companion",
+      "properties": {
+        "phpComposerScriptCompanion.reviewPrompt.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Show a one-time rating prompt after 10 distinct possibly unused scripts were flagged. When off, nothing is counted or stored."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "phpComposerScriptCompanion.resetReviewPrompt",
+        "title": "Reset rating prompt",
+        "category": "PHP Composer Script Companion"
+      }
+    ]
+  },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "npm run clean && npm run compile",
+    "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
     "compile": "tsc -p ./",
     "watch": "tsc -w -p ./",
-    "test": "tsc -p ./ && node --test \"out/test/**/*.test.js\""
+    "test": "npm run clean && tsc -p ./ && node --test \"out/test/**/*.test.js\"",
+    "test:integration": "npm run clean && tsc -p ./ && node out/test/integration/runTest.js",
+    "package": "vsce package"
   },
   "devDependencies": {
-    "@types/vscode": "^1.85.0",
     "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.9.2",
     "typescript": "^5.6.2"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1"
   }
 }

@@ -1,54 +1,66 @@
 import * as vscode from 'vscode';
+import { HITS_BEFORE_PROMPT, recordHitState } from './reviewState';
 
 /**
- * Asks the user to rate the extension on the Marketplace, once, after
- * a real number of distinct orphaned composer scripts flagged -- never on install, never on
- * a timer. Dedup'd by a stable key (file URI + line) rather than a raw
- * invocation count, so re-scanning the same unchanged finding on every
- * file-watcher refresh doesn't inflate the count towards the prompt --
- * mirrors the Kotlin catalog's file:line dedup design.
+ * Asks the user to rate the extension on the Marketplace after a real number of
+ * distinct orphaned scripts were flagged: never on install, never on a timer.
+ * Each finding is counted once by a stable key (file + script name, not the line,
+ * so editing above a hint doesn't count it again), and only a one-way fingerprint
+ * of that key is stored.
  *
- * Persisted via `ExtensionContext.globalState` (not workspaceState) --
- * how many times this extension has been used isn't tied to any one
- * workspace, and neither is whether the user already answered.
- *
- * Standard mechanism used catalog-wide since 2026-08-24.
+ * Persisted in `globalState`: how much the extension has been used isn't tied to
+ * one workspace, and neither is whether the user already answered. The setting
+ * `phpComposerScriptCompanion.reviewPrompt.enabled` turns it off; the command
+ * `phpComposerScriptCompanion.resetReviewPrompt` deletes everything it stored.
  */
 
-const HITS_BEFORE_PROMPT = 10;
-// Caps how many dedup keys persist in globalState -- a churning
-// codebase re-triggering thousands of distinct findings shouldn't grow
-// this unboundedly. Well above HITS_BEFORE_PROMPT so the cap never
-// interferes with reaching the real threshold first.
-const MAX_TRACKED_KEYS = 200;
-
-const KEY_SEEN_FINDINGS = 'phpComposerScriptCompanion.review.seenFindings';
+const KEY_SEEN_FINDINGS = 'phpComposerScriptCompanion.review.seenFindingHashes';
+/** Versions up to 0.1.1 stored raw `file:line` keys here; deleted on activation. */
+const KEY_LEGACY_SEEN_FINDINGS = 'phpComposerScriptCompanion.review.seenFindings';
 const KEY_ANSWERED = 'phpComposerScriptCompanion.review.answered';
 
-// Marketplace only assigns this extension a listing URL once the first
-// manual publish goes through -- vendor page is a real, working
-// fallback until then, same approach as the rest of the catalog.
-const MARKETPLACE_URL = 'https://marketplace.visualstudio.com/publishers/GapHunterLabs';
+export const SETTING_SECTION = 'phpComposerScriptCompanion';
+export const SETTING_ENABLED = 'reviewPrompt.enabled';
+export const RESET_COMMAND = 'phpComposerScriptCompanion.resetReviewPrompt';
 
-/**
- * Call this once per real finding reported (e.g. `${uri.toString()}:${line}`).
- * Safe to call repeatedly with the same key or after the user has
- * already answered -- both are no-ops.
- */
+const MARKETPLACE_URL =
+  'https://marketplace.visualstudio.com/items?itemName=GapHunterLabs.php-composer-script-companion&ssr=false#review-details';
+
+let shownThisSession = false;
+
+/** Removes the list of file paths that versions up to 0.1.1 kept. */
+export function deleteLegacyState(context: vscode.ExtensionContext): void {
+  if (context.globalState.get<unknown>(KEY_LEGACY_SEEN_FINDINGS) !== undefined) {
+    void context.globalState.update(KEY_LEGACY_SEEN_FINDINGS, undefined);
+  }
+}
+
+/** Deletes every value the rating prompt keeps, as if the extension had just been installed. */
+export async function resetReviewPrompt(context: vscode.ExtensionContext): Promise<void> {
+  await context.globalState.update(KEY_SEEN_FINDINGS, undefined);
+  await context.globalState.update(KEY_ANSWERED, undefined);
+  await context.globalState.update(KEY_LEGACY_SEEN_FINDINGS, undefined);
+  shownThisSession = false;
+  void vscode.window.showInformationMessage('PHP Composer Script Companion: the rating prompt was reset.');
+}
+
+function promptEnabled(): boolean {
+  return vscode.workspace.getConfiguration(SETTING_SECTION).get<boolean>(SETTING_ENABLED, true);
+}
+
+/** Safe to call repeatedly with the same key, or after the user has answered: both are no-ops. */
 export function recordHit(context: vscode.ExtensionContext, findingKey: string): void {
-  if (context.globalState.get<boolean>(KEY_ANSWERED, false)) {
-    return;
-  }
+  if (!promptEnabled()) return; // turned off: nothing is counted or stored
 
-  const seen = context.globalState.get<string[]>(KEY_SEEN_FINDINGS, []);
-  if (seen.includes(findingKey)) {
-    return;
-  }
-
-  const updated = [...seen, findingKey].slice(-MAX_TRACKED_KEYS);
-  void context.globalState.update(KEY_SEEN_FINDINGS, updated);
-
-  if (updated.length === HITS_BEFORE_PROMPT) {
+  const result = recordHitState(
+    context.globalState.get<string[]>(KEY_SEEN_FINDINGS, []),
+    findingKey,
+    context.globalState.get<boolean>(KEY_ANSWERED, false),
+    shownThisSession,
+  );
+  if (result.seen !== null) void context.globalState.update(KEY_SEEN_FINDINGS, result.seen);
+  if (result.showPrompt) {
+    shownThisSession = true;
     showPrompt(context);
   }
 }
@@ -59,7 +71,7 @@ function showPrompt(context: vscode.ExtensionContext): void {
 
   void vscode.window
     .showInformationMessage(
-      `PHP Composer Script Companion: this has flagged ${HITS_BEFORE_PROMPT} real issues in your code -- if it's saved you time, a rating on the Marketplace helps other developers find it.`,
+      `PHP Composer Script Companion has flagged ${HITS_BEFORE_PROMPT} possibly unused scripts. If it saved you time, a rating on the Marketplace helps other PHP developers find it.`,
       rateAction,
       dismissAction,
     )
@@ -70,7 +82,6 @@ function showPrompt(context: vscode.ExtensionContext): void {
       } else if (selection === dismissAction) {
         void context.globalState.update(KEY_ANSWERED, true);
       }
-      // No selection (dismissed by clicking away): leave unanswered so
-      // it can prompt again after the next real hit.
+      // Closed without choosing: it may come back once in a later session, after a new finding.
     });
 }
