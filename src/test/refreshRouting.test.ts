@@ -1,6 +1,41 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WatchedDocument, documentsToRefresh, isIgnoredPath } from '../refreshRouting';
+import { WatchedDocument, documentsToRefresh, isIgnoredPath, pathKey } from '../refreshRouting';
+
+test('pathKey: only a leading Windows drive letter is lower-cased', () => {
+  assert.equal(pathKey('/C:/Proj/Makefile'), '/c:/Proj/Makefile');
+  assert.equal(pathKey('/c:/Proj/Makefile'), '/c:/Proj/Makefile');
+  assert.equal(pathKey('/home/Me/Makefile'), '/home/Me/Makefile');
+  assert.equal(pathKey('/ws/C:/x'), '/ws/C:/x');
+  assert.equal(pathKey('C:/x'), 'C:/x');
+  assert.equal(pathKey('/CD:/x'), '/CD:/x');
+  assert.equal(pathKey(''), '');
+});
+
+// Windows: the document was opened as `code C:\proj ...` (upper case), the OS watcher reports `/c:/`.
+const upper: WatchedDocument = {
+  key: 'file:///c%3A/proj/composer.json',
+  composerDir: '/C:/proj',
+  workspaceRoot: '/C:/proj',
+  readPaths: new Set(['/C:/proj/Makefile']),
+};
+
+test('drive letter case: change, create and delete events still reach the document', () => {
+  assert.deepEqual(documentsToRefresh('change', '/c:/proj/Makefile', [upper]), [upper.key]);
+  assert.deepEqual(documentsToRefresh('create', '/c:/proj/bin/deploy.sh', [upper]), [upper.key]);
+  assert.deepEqual(documentsToRefresh('delete', '/c:/proj/.gitlab-ci.yml', [upper]), [upper.key]);
+  // And the other way round: a document opened with `/c:/`, an event spelled `/C:/`.
+  const lower = { ...upper, composerDir: '/c:/proj', workspaceRoot: '/c:/proj', readPaths: new Set(['/c:/proj/Makefile']) };
+  assert.deepEqual(documentsToRefresh('change', '/C:/proj/Makefile', [lower]), [lower.key]);
+});
+
+test('drive letter case: other drives, other folders and the rest of the path still differ', () => {
+  assert.deepEqual(documentsToRefresh('change', '/d:/proj/Makefile', [upper]), []);
+  assert.deepEqual(documentsToRefresh('change', '/c:/proj2/Makefile', [upper]), []);
+  assert.deepEqual(documentsToRefresh('change', '/c:/PROJ/Makefile', [upper]), []);
+  assert.deepEqual(documentsToRefresh('create', '/c:/proj-old/x.sh', [upper]), []);
+  assert.deepEqual(documentsToRefresh('create', '/c:/proj/vendor/x/Makefile', [upper]), []);
+});
 
 const api: WatchedDocument = {
   key: 'file:///ws/packages/api/composer.json',

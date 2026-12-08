@@ -15,6 +15,15 @@ export function isIgnoredPath(path: string): boolean {
   return segments.some((segment) => IGNORED_SEGMENTS.includes(segment));
 }
 
+/**
+ * A path for comparing, with a Windows drive letter in lower case (`/C:/x` and `/c:/x` are the same file). VS Code
+ * keeps the case a document or folder was opened with (`code C:\project` gives `/C:/`), while the OS file watcher
+ * reports `/c:/`. Only the leading drive letter changes: the rest of the path keeps its case.
+ */
+export function pathKey(path: string): string {
+  return path.replace(/^\/([A-Za-z]):/, (_match, drive: string) => `/${drive.toLowerCase()}:`);
+}
+
 export interface WatchedDocument {
   key: string;
   composerDir: string;
@@ -27,15 +36,22 @@ export type FileEventKind = 'change' | 'create' | 'delete';
 
 export function documentsToRefresh(kind: FileEventKind, path: string, documents: Iterable<WatchedDocument>): string[] {
   if (isIgnoredPath(path)) return [];
+  const key = pathKey(path);
   const result: string[] = [];
   for (const document of documents) {
     if (kind === 'change') {
-      if (document.readPaths.has(path)) result.push(document.key);
+      for (const read of document.readPaths) {
+        if (pathKey(read) === key) {
+          result.push(document.key);
+          break;
+        }
+      }
       continue;
     }
     // A new or deleted file can change which files are read: re-check every composer.json
     // whose scope contains it (anything under its own folder, or a CI/build file at its root).
-    if (isStrictAncestor(document.composerDir, path) || (document.workspaceRoot !== null && isRootCiPath(document.workspaceRoot, path))) {
+    const root = document.workspaceRoot === null ? null : pathKey(document.workspaceRoot);
+    if (isStrictAncestor(pathKey(document.composerDir), key) || (root !== null && isRootCiPath(root, key))) {
       result.push(document.key);
     }
   }
