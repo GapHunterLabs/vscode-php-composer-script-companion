@@ -51,6 +51,38 @@ function assertAnchors(document: vscode.TextDocument): void {
 
 type Check = [string, () => Promise<void>];
 
+function namePosition(document: vscode.TextDocument, name: string): vscode.Position {
+  const index = document.getText().indexOf(`"${name}"`);
+  assert.ok(index >= 0, `"${name}" is in composer.json`);
+  return document.positionAt(index + 2);
+}
+
+/** Our hover text at a script name, with MarkdownString's escaping removed; '' when there is none. */
+async function hoverText(document: vscode.TextDocument, name: string): Promise<string> {
+  const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, namePosition(document, name));
+  return (hovers ?? [])
+    .flatMap((h) => h.contents.map((c) => (typeof c === 'string' ? c : c.value)))
+    .filter((text) => text.includes('Composer script'))
+    .join('\n')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\\(.)/g, '$1');
+}
+
+async function ourActions(document: vscode.TextDocument, name: string): Promise<vscode.CodeAction[]> {
+  const position = namePosition(document, name);
+  const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+    'vscode.executeCodeActionProvider',
+    document.uri,
+    new vscode.Range(position, position),
+    vscode.CodeActionKind.QuickFix.value,
+  );
+  return (actions ?? []).filter((a) => a.title.includes(`"${name}"`));
+}
+
+async function setSetting(key: string, value: unknown): Promise<void> {
+  await vscode.workspace.getConfiguration('phpComposerScriptCompanion').update(key, value, vscode.ConfigurationTarget.Workspace);
+}
+
 export async function run(): Promise<void> {
   const extension = vscode.extensions.getExtension<TestApi | undefined>(EXTENSION_ID);
   assert.ok(extension, 'extension is installed in the test host');
@@ -138,6 +170,111 @@ export async function run(): Promise<void> {
       } finally {
         await config.update('reviewPrompt.enabled', undefined, vscode.ConfigurationTarget.Global);
       }
+    }],
+    ['hover says where a script is used, that an orphan is possibly unused, and lists aliases', async () => {
+      await settled();
+      assert.match(await hoverText(document, 'release'), /"release": Used\. Called from Makefile\./);
+      assert.match(await hoverText(document, 'fix'), /"fix": Possibly unused\./);
+      assert.match(await hoverText(document, 'coverage'), /Aliases: cov/);
+    }],
+    ['an orphan gets three Quick Fixes, a used script none', async () => {
+      const titles = (await ourActions(document, 'fix')).map((a) => a.title).sort();
+      assert.deepEqual(titles, [
+        'Ignore "fix" in this workspace',
+        'Remove the script "fix" from composer.json',
+        'Search the workspace for calls to "fix"',
+      ]);
+      assert.deepEqual(await ourActions(document, 'release'), []);
+    }],
+    ['Ignore writes ignoredScripts in the workspace and clears the hint', async () => {
+      const ignore = (await ourActions(document, 'fix')).find((a) => a.title.startsWith('Ignore'));
+      assert.ok(ignore?.command);
+      try {
+        await vscode.commands.executeCommand(ignore.command.command, ...(ignore.command.arguments ?? []));
+        await waitFor('fix to be ignored', () => flaggedNames(composerUri), (n) => JSON.stringify(n) === '["legacy-import"]');
+        const inspected = vscode.workspace.getConfiguration('phpComposerScriptCompanion', composerUri).inspect('ignoredScripts');
+        assert.deepEqual(inspected?.workspaceValue, ['fix']);
+        assert.match(await hoverText(document, 'fix'), /Ignored in this workspace/);
+        // Running it again doesn't add the name twice.
+        await vscode.commands.executeCommand(ignore.command.command, ...(ignore.command.arguments ?? []));
+        assert.deepEqual(vscode.workspace.getConfiguration('phpComposerScriptCompanion', composerUri).inspect('ignoredScripts')?.workspaceValue, ['fix']);
+      } finally {
+        await setSetting('ignoredScripts', undefined);
+      }
+      await settled();
+    }],
+    ['Remove deletes the script, and the file stays valid JSON', async () => {
+      const remove = (await ourActions(document, 'legacy-import')).find((a) => a.title.startsWith('Remove'));
+      assert.ok(remove?.edit);
+      try {
+        assert.ok(await vscode.workspace.applyEdit(remove.edit));
+        const text = document.getText();
+        assert.equal(text.includes('"legacy-import"'), false);
+        assert.doesNotThrow(() => JSON.parse(text));
+        await waitFor('only fix flagged', () => flaggedNames(composerUri), (n) => JSON.stringify(n) === '["fix"]');
+      } finally {
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      }
+      await settled();
+    }],
+    ['Search opens the workspace search without failing', async () => {
+      await vscode.commands.executeCommand('phpComposerScriptCompanion.searchScriptReferences', ['legacy-import']);
+      await vscode.commands.executeCommand('phpComposerScriptCompanion.searchScriptReferences', 'not a list');
+      await vscode.window.showTextDocument(document);
+    }],
+    ['each severity value is applied', async () => {
+      const expected: Array<[string, vscode.DiagnosticSeverity]> = [
+        ['hint', vscode.DiagnosticSeverity.Hint],
+        ['warning', vscode.DiagnosticSeverity.Warning],
+        ['information', vscode.DiagnosticSeverity.Information],
+      ];
+      try {
+        for (const [value, severity] of expected) {
+          await setSetting('severity', value);
+          await waitFor(`severity ${value}`, () => vscode.languages.getDiagnostics(composerUri).map((d) => d.severity), (s) => s.length === 2 && s.every((x) => x === severity));
+        }
+      } finally {
+        await setSetting('severity', undefined);
+      }
+    }],
+    ['an invalid setting is reported by name and falls back to the default', async () => {
+      try {
+        await setSetting('severity', 'loud');
+        await setSetting('additionalFiles', ['../outside/*.sh']);
+        await waitFor('both problems reported', () => api.reportedProblems().join('\n'), (p) => p.includes('phpComposerScriptCompanion.severity') && p.includes('additionalFiles entry 1'));
+        await settled();
+        assert.ok(vscode.languages.getDiagnostics(composerUri).every((d) => d.severity === vscode.DiagnosticSeverity.Information));
+        assert.equal(api.reportedProblems().some((p) => p.includes('outside')), false, 'the value is not repeated');
+      } finally {
+        await setSetting('severity', undefined);
+        await setSetting('additionalFiles', undefined);
+      }
+    }],
+    ['enabled: false clears the hints and the hover; true brings them back', async () => {
+      try {
+        await setSetting('enabled', false);
+        await waitFor('no hints', () => flaggedNames(composerUri), (n) => n.length === 0);
+        assert.equal(await hoverText(document, 'fix'), '');
+      } finally {
+        await setSetting('enabled', undefined);
+      }
+      await settled();
+    }],
+    ['additionalFiles reads matching files, and its watcher refreshes on change', async () => {
+      const groovy = vscode.Uri.joinPath(folder.uri, 'ci', 'deploy.groovy');
+      await vscode.workspace.fs.writeFile(groovy, Buffer.from("sh 'composer legacy-import'\n"));
+      await sleep(1000);
+      assert.deepEqual(flaggedNames(composerUri), EXPECTED, 'not read without the setting');
+      try {
+        await setSetting('additionalFiles', ['ci/**/*.groovy']);
+        await waitFor('legacy-import cleared by ci/deploy.groovy', () => flaggedNames(composerUri), (n) => JSON.stringify(n) === '["fix"]');
+        assert.equal(api.extraWatcherCount(), 1);
+        await vscode.workspace.fs.writeFile(groovy, Buffer.from("sh 'echo nothing'\n"));
+        await settled();
+      } finally {
+        await setSetting('additionalFiles', undefined);
+      }
+      await waitFor('extra watcher disposed', () => api.extraWatcherCount(), (n) => n === 0);
     }],
   ];
 

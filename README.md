@@ -46,11 +46,28 @@ files at the root of its workspace folder, where the pipeline usually lives. Fol
 above the workspace folder is read, and `vendor/`, `node_modules/` and `.git/` are never read. Files larger than
 1 MB are skipped.
 
+If your pipeline lives somewhere else (`ci/deploy.groovy`, a `tools/` folder), list it in
+`phpComposerScriptCompanion.additionalFiles` (see Settings).
+
 Changes to those files refresh the hints of every open `composer.json` they affect.
+
+## In the editor
+
+- **Hover** any script name in `composer.json` to see what I found: "Used. Called from Makefile.", "Run by Composer
+  itself", or "Possibly unused", plus its aliases. It answers "where is this called?" for every script, not only the
+  flagged ones.
+- **Quick Fixes** on a flagged name (lightbulb, or `Ctrl+.` and `Cmd+.` on macOS):
+  - *Ignore "name" in this workspace* adds it to `phpComposerScriptCompanion.ignoredScripts` in the workspace
+    settings (`.vscode/settings.json`, or the folder's settings in a multi-root workspace).
+  - *Search the workspace for calls to "name"* opens the Search view with a pattern for `@name`, `composer name` and
+    `composer run name` (and the script's aliases), so you can check by hand.
+  - *Remove the script "name" from composer.json* deletes it, with its `scripts-descriptions` and `scripts-aliases`
+    entries, as one edit you can undo. It keeps the file's indentation and line endings, and is not offered when the
+    file isn't valid JSON.
 
 ## What it does not do
 
-- It never runs Composer or any script, and it never edits `composer.json`.
+- It never runs Composer or any script. It changes `composer.json` only when you pick the Remove Quick Fix.
 - It matches text: it does not follow a variable set in another file, a Jenkins shared library, or a call from a
   script of an installed package.
 - A hint means "I found no caller", not "safe to delete". People sometimes run a script by hand; check with your team
@@ -60,7 +77,15 @@ Changes to those files refresh the hints of every open `composer.json` they affe
 
 | Setting | Default | What it does |
 |---|---|---|
+| `phpComposerScriptCompanion.enabled` | `true` | Turns the check on or off. Off removes the hints and the hover. |
+| `phpComposerScriptCompanion.severity` | `information` | `hint` (faded name only), `information` (blue, listed in Problems) or `warning` (yellow, listed in Problems). |
+| `phpComposerScriptCompanion.ignoredScripts` | `[]` | Script names that are never flagged, for example the ones people run by hand. Exact names. |
+| `phpComposerScriptCompanion.additionalFiles` | `[]` | Extra glob patterns, relative to the folder of `composer.json` (`ci/**/*.groovy`). Up to 20 patterns and 50 files. A pattern can't be absolute or leave that folder with `..`; `vendor/`, `node_modules/` and `.git/` are never read. Works for a `composer.json` inside a workspace folder. |
 | `phpComposerScriptCompanion.reviewPrompt.enabled` | `true` | Shows a one-time rating prompt after 10 distinct possibly unused scripts were flagged. When off, nothing is counted or stored. |
+
+All of them except `reviewPrompt.enabled` can be set per workspace or per folder. An invalid value (a misspelled
+severity, a pattern with `..`) is never applied silently: I fall back to the default and show a warning that names
+the setting, once per session.
 
 The command **PHP Composer Script Companion: Reset rating prompt** (Command Palette) deletes everything the prompt
 stored. What is stored, and why, is described in [PRIVACY.md](PRIVACY.md).
@@ -69,7 +94,8 @@ stored. What is stored, and why, is described in [PRIVACY.md](PRIVACY.md).
 
 The repository includes a sample project in `demo/project-sources`: open that folder in VS Code and then its
 `composer.json`. Eleven scripts are used in a different way each, and two (`legacy-import` and `fix`) are flagged.
-Its `README.md` lists where each one is called.
+Its `README.md` lists where each one is called. Hover `release` to see where it is called, and press `Ctrl+.` (`Cmd+.` on macOS) on
+`fix` for the Quick Fixes.
 
 ## Development
 

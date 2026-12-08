@@ -15,7 +15,14 @@ no telemetry, no crash reports, no personally identifiable information.
 Only files already in your workspace: the `composer.json` you open, and the CI configs, build files and docs next to
 it (and, in a monorepo, the CI and build files at the root of its workspace folder). The README lists them. It never
 reads `vendor/`, `node_modules/` or `.git/`, and nothing above the workspace folder. A `composer.json` opened outside
-any workspace folder is checked only against the files next to it.
+any workspace folder is checked only against the files next to it. If you list extra patterns in
+`phpComposerScriptCompanion.additionalFiles`, it also reads the files they match inside the folder of that
+`composer.json` (up to 50).
+
+## What it writes
+
+Only when you ask for it, through a Quick Fix: *Ignore* adds the script name to `ignoredScripts` in your workspace
+settings, and *Remove* edits the open `composer.json` as one change you can undo. Nothing is written otherwise.
 
 ## What it keeps on your machine
 

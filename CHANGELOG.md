@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+### Added
+
+- Hover on any script name in `composer.json`: whether it is used and where ("Used. Called from Makefile."), run by
+  Composer itself, or possibly unused, with its aliases.
+- Quick Fixes on a flagged script: ignore it in this workspace, search the workspace for calls to it, or remove it
+  from `composer.json` together with its `scripts-descriptions` and `scripts-aliases` entries (one edit you can
+  undo, keeping the file's indentation and line endings).
+- Settings: `phpComposerScriptCompanion.enabled`, `severity` (`hint`, `information`, `warning`), `ignoredScripts`
+  and `additionalFiles` (extra glob patterns for pipelines kept outside the usual places, up to 20 patterns and 50
+  files). Changing a setting refreshes the open `composer.json` files at once.
+- An invalid setting value falls back to its default and shows a warning naming the setting, once per session.
+
+### Changed
+
+- `PRIVACY.md` describes what the two writing Quick Fixes change, and that `additionalFiles` widens what is read.
+- The integration tests check the hover, each Quick Fix, every severity value, invalid settings and
+  `additionalFiles` inside VS Code (19 checks).
+
 ## 0.2.0 (2026-12-07)
 
 ### Fixed
