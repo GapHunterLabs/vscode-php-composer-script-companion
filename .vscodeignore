@@ -10,3 +10,4 @@ tsconfig.json
 out/test/**
 .github/**
 *.vsix
+docs/**
