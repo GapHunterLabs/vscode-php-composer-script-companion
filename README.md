@@ -2,6 +2,14 @@
 
 [![CI](https://github.com/GapHunterLabs/vscode-php-composer-script-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/GapHunterLabs/vscode-php-composer-script-companion/actions/workflows/ci.yml)
 
+![PHP Composer Script Companion: see which composer.json scripts nothing calls anymore, right in VS Code](docs/media/hero.gif)
+
+Short clips:
+[Where each script is called](docs/media/01-where-used.gif) ·
+[Scripts nothing calls](docs/media/02-unused.gif) ·
+[Quick Fixes](docs/media/03-quick-fixes.gif) ·
+[Always current](docs/media/04-always-current.gif)
+
 A `composer.json` collects scripts over the years. Some are still run every day by CI, a Makefile or a teammate;
 others stopped being called long ago, and nobody is sure which ones are safe to remove. I built this extension to
 answer that question inside the editor: open `composer.json`, and every script that nothing calls gets a hint on

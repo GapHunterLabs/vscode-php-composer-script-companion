@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-08)
 
 ### Added
 
@@ -22,6 +22,8 @@
 
 ### Changed
 
+- The README opens with a short demo, plus one clip each for the hover, the flagged scripts, the Quick Fixes and
+  the refresh after a file changes. The clips are not part of the installed extension.
 - `PRIVACY.md` describes what the two writing Quick Fixes change, and that `additionalFiles` widens what is read.
 - The integration tests check the hover, each Quick Fix, every severity value, invalid settings and
   `additionalFiles` inside VS Code (20 checks). The test window now opens `composer.json` from the command line,
